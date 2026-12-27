@@ -2,7 +2,7 @@
 
 一个打开就能玩的**第一视角**网页乒乓球游戏：移动鼠标控制球拍，点击挥拍击球。纯原生 HTML + Canvas 2D 透视投影 + JavaScript，整个游戏只有一个 `index.html`，零依赖、零构建，离线也能玩。
 
-**在线试玩：** <https://vitaminwcf.github.io/ping-pong/>
+**在线试玩：** <https://vitaminwcf.github.io/vitamin-ping-pong/>
 
 ## 玩法
 
@@ -52,4 +52,4 @@ python -m http.server 8000
 
 ## 部署
 
-仓库 `main` 分支根目录即站点根目录，推送到 `main` 后 GitHub Pages 会自动重新发布。
+仓库 `main` 分支根目录即站点根目录，推送到 `main` 后 GitHub Pages 会自动重新发布：<https://vitaminwcf.github.io/vitamin-ping-pong/>
