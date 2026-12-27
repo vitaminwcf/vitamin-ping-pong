@@ -50,4 +50,4 @@ python -m http.server 8000
 
 ## 部署
 
-推送到 `main` 分支后，GitHub Actions 工作流（`.github/workflows/pages.yml`）会自动把站点发布到 GitHub Pages。
+仓库已开启 GitHub Pages（来源：`main` 分支根目录），推送到 `main` 后站点会自动更新：<https://vitaminwcf.github.io/ping-pong/>
