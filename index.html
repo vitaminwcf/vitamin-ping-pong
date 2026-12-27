@@ -1,0 +1,1328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071226">
+<meta name="description" content="乒乓 PING PONG —— 一个打开就能玩的网页乒乓球游戏：人机对战（三档难度）与本地双人对战，支持鼠标、触屏与键盘。">
+<title>乒乓 · PING PONG</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071226'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23ffd28a'/%3E%3Ccircle cx='27' cy='27' r='4' fill='%23fff6e2'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #040912;
+    --text: #eef4ff;
+    --muted: rgba(222, 234, 255, .64);
+    --line: rgba(255, 255, 255, .10);
+    --cyan: #3ee6ff;
+    --coral: #ff7a59;
+    --gold: #ffd28a;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+
+  body {
+    background:
+      radial-gradient(1100px 640px at 50% -8%, #143866 0%, rgba(7, 18, 38, 0) 62%),
+      radial-gradient(900px 520px at 88% 110%, rgba(255, 122, 89, .16) 0%, rgba(4, 9, 18, 0) 60%),
+      #040912;
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    min-height: 100vh;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 16px 18px;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  .app {
+    width: min(1040px, 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 12px;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, var(--gold) 70%);
+    box-shadow: 0 0 16px rgba(255, 210, 138, .85);
+    flex: none;
+  }
+  .brand-name { font-weight: 800; letter-spacing: .22em; font-size: 14px; }
+  .brand-sub { font-size: 12px; letter-spacing: .32em; color: var(--muted); }
+
+  .chip {
+    font: inherit; font-size: 13px; line-height: 1;
+    padding: 9px 15px; border-radius: 999px;
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(255, 255, 255, .13);
+    color: #dbe8ff; cursor: pointer;
+    transition: border-color .18s, background .18s, color .18s;
+  }
+  .chip:hover { background: rgba(255, 255, 255, .11); border-color: rgba(62, 230, 255, .5); }
+  .chip.is-off { color: rgba(222, 234, 255, .45); }
+
+  /* ---------- 舞台 ---------- */
+  .stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 5 / 3;
+    max-height: calc(100svh - 150px);
+    margin: 0 auto;
+    border-radius: clamp(14px, 2.2cqw, 24px);
+    overflow: hidden;
+    background: #071226;
+    container-type: size;
+    box-shadow:
+      0 0 0 1px rgba(150, 200, 255, .14),
+      0 30px 80px rgba(0, 0, 0, .58),
+      0 0 120px rgba(46, 130, 255, .12);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* 让舞台在受高度限制时仍保持 5:3 */
+  @supports (height: 100svh) {
+    .stage { width: min(100%, calc((100svh - 150px) * 5 / 3)); }
+  }
+  canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  /* ---------- 悬浮暂停按钮 ---------- */
+  .float-btn {
+    position: absolute;
+    top: clamp(8px, 1.6cqw, 16px);
+    right: clamp(8px, 1.6cqw, 16px);
+    width: clamp(32px, 3.8cqw, 42px);
+    height: clamp(32px, 3.8cqw, 42px);
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .16);
+    background: rgba(8, 18, 36, .55);
+    color: #dfeaff;
+    cursor: pointer;
+    z-index: 3;
+    display: grid; place-items: center;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    transition: border-color .18s, background .18s;
+  }
+  .float-btn:hover { border-color: rgba(62, 230, 255, .6); background: rgba(12, 28, 54, .8); }
+  .float-btn svg { width: 42%; height: 42%; display: block; }
+
+  /* ---------- 覆盖层 ---------- */
+  .overlay {
+    position: absolute; inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 1.7cqw, 16px);
+    padding: clamp(14px, 3cqw, 32px);
+    text-align: center;
+    background: radial-gradient(ellipse at 50% 45%, rgba(6, 14, 30, .62) 0%, rgba(4, 10, 20, .88) 100%);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+    animation: overlayIn .26s ease-out;
+  }
+  .overlay[hidden] { display: none; }
+  @keyframes overlayIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .eyebrow {
+    margin: 0;
+    font-size: clamp(10px, 1.35cqw, 13px);
+    font-weight: 700;
+    letter-spacing: .34em;
+    color: rgba(160, 212, 255, .62);
+  }
+  .title {
+    margin: 0;
+    font-weight: 900;
+    font-size: clamp(30px, 4.6vw, 64px);
+    font-size: clamp(30px, 6.4cqw, 64px);
+    letter-spacing: .02em;
+    line-height: 1.06;
+  }
+  .title .grad {
+    background: linear-gradient(92deg, #7df0ff 0%, #b9d8ff 45%, #ffb199 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .title.small { font-size: clamp(24px, 3.4vw, 44px); font-size: clamp(24px, 4.6cqw, 44px); }
+  .subtitle {
+    margin: 0;
+    font-size: clamp(12px, 1.75cqw, 16px);
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .hint {
+    margin: 0;
+    font-size: clamp(11px, 1.5cqw, 14px);
+    color: rgba(200, 220, 250, .52);
+    line-height: 1.5;
+  }
+
+  .rows { display: flex; flex-direction: column; gap: clamp(7px, 1.2cqw, 11px); align-items: center; }
+  .field { display: flex; align-items: center; gap: 10px; }
+  .field.is-hidden { display: none; }
+  .field-label {
+    font-size: clamp(11px, 1.5cqw, 14px);
+    color: var(--muted);
+    width: 4.6em;
+    text-align: right;
+    flex: none;
+  }
+
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .055);
+    border: 1px solid rgba(255, 255, 255, .10);
+  }
+  .seg-btn {
+    font: inherit;
+    font-size: clamp(12px, 1.7cqw, 15px);
+    font-weight: 600;
+    line-height: 1.2;
+    padding: .52em 1.1em;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: color .16s, background .16s, box-shadow .16s;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { color: #fff; }
+  .seg-btn:focus-visible, .primary:focus-visible, .ghost:focus-visible, .chip:focus-visible, .float-btn:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+  }
+  .seg-btn.is-on {
+    color: #03111f;
+    font-weight: 800;
+    background: linear-gradient(135deg, #8df2ff, #3ee6ff 50%, #63a8ff);
+    box-shadow: 0 4px 16px rgba(62, 230, 255, .35);
+  }
+  #diffField .seg-btn.is-on {
+    color: #2b0f06;
+    background: linear-gradient(135deg, #ffc2ad, #ff7a59);
+    box-shadow: 0 4px 16px rgba(255, 122, 89, .35);
+  }
+
+  .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+
+  .primary {
+    font: inherit;
+    font-weight: 800;
+    font-size: clamp(15px, 2.2cqw, 20px);
+    line-height: 1.2;
+    color: #04121f;
+    padding: .74em 1.9em;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    background: linear-gradient(135deg, #8df2ff, #3ee6ff 46%, #5ea6ff);
+    box-shadow: 0 10px 30px rgba(62, 190, 255, .36), inset 0 1px 0 rgba(255, 255, 255, .6);
+    transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+    white-space: nowrap;
+  }
+  .primary:hover { transform: translateY(-2px); filter: brightness(1.05); }
+  .primary:active { transform: translateY(0) scale(.975); }
+
+  .ghost {
+    font: inherit;
+    font-weight: 700;
+    font-size: clamp(13px, 1.85cqw, 16px);
+    line-height: 1.2;
+    padding: .7em 1.4em;
+    border-radius: 999px;
+    cursor: pointer;
+    color: #eef4ff;
+    background: rgba(255, 255, 255, .07);
+    border: 1px solid rgba(255, 255, 255, .16);
+    transition: background .16s, border-color .16s, transform .15s ease;
+    white-space: nowrap;
+  }
+  .ghost:hover { background: rgba(255, 255, 255, .12); border-color: rgba(62, 230, 255, .45); transform: translateY(-1px); }
+
+  kbd {
+    font: inherit;
+    font-size: .6em;
+    font-weight: 700;
+    margin-left: .45em;
+    padding: .14em .5em;
+    border-radius: 6px;
+    border: 1px solid currentColor;
+    opacity: .5;
+    vertical-align: .08em;
+  }
+  .primary kbd { opacity: .55; }
+
+  .final-score {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: .22em;
+    font-weight: 900;
+    font-size: clamp(34px, 7vw, 76px);
+    font-size: clamp(34px, 7cqw, 76px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .03em;
+  }
+  .final-score i { font-style: normal; opacity: .35; font-weight: 700; }
+  #overP1 { color: var(--cyan); text-shadow: 0 0 26px rgba(62, 230, 255, .55); }
+  #overP2 { color: var(--coral); text-shadow: 0 0 26px rgba(255, 122, 89, .55); }
+
+  /* ---------- 底部提示 ---------- */
+  .tips {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 20px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: rgba(196, 214, 244, .55);
+  }
+  .tips b { font-weight: 700; color: rgba(222, 234, 255, .78); }
+
+  @media (hover: none) { kbd { display: none; } }
+  @media (max-width: 680px) {
+    body { padding: 10px 10px 14px; }
+    .tips { font-size: 11.5px; gap: 4px 12px; }
+    .tips span:nth-child(n + 3) { display: none; }
+    .brand-sub { display: none; }
+  }
+  @media (max-height: 560px) {
+    .tips { display: none; }
+    .stage { max-height: calc(100svh - 96px); }
+    @supports (height: 100svh) {
+      .stage { width: min(100%, calc((100svh - 96px) * 5 / 3)); }
+    }
+    .overlay { gap: 6px; }
+    .hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .overlay, .primary, .ghost, .seg-btn { animation: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-name">PING PONG</span>
+      <span class="brand-sub">乒乓</span>
+    </div>
+    <button class="chip" id="soundBtn" type="button" aria-pressed="true">音效 开</button>
+  </header>
+
+  <main class="stage" id="stage" aria-label="乒乓球游戏">
+    <canvas id="game" width="1000" height="600"></canvas>
+
+    <button class="float-btn" id="pauseBtn" type="button" aria-label="暂停游戏" hidden>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"></rect><rect x="14" y="4" width="5" height="16" rx="1.5"></rect></svg>
+    </button>
+
+    <!-- ===== 主菜单 ===== -->
+    <section class="overlay" id="screenMenu">
+      <p class="eyebrow">CLASSIC ARCADE</p>
+      <h1 class="title">乒乓 <span class="grad">PING PONG</span></h1>
+      <p class="subtitle">把球打回去 —— 先拿 11 分且领先 2 分的一方获胜</p>
+
+      <div class="rows">
+        <div class="field">
+          <span class="field-label">模式</span>
+          <div class="seg" role="group" aria-label="游戏模式">
+            <button type="button" class="seg-btn is-on" data-mode="ai">人机对战</button>
+            <button type="button" class="seg-btn" data-mode="pvp">双人对战</button>
+          </div>
+        </div>
+        <div class="field" id="diffField">
+          <span class="field-label">电脑难度</span>
+          <div class="seg" role="group" aria-label="电脑难度">
+            <button type="button" class="seg-btn" data-diff="easy">简单</button>
+            <button type="button" class="seg-btn is-on" data-diff="normal">普通</button>
+            <button type="button" class="seg-btn" data-diff="hard">困难</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="primary" id="startBtn">开始比赛<kbd>空格</kbd></button>
+      <p class="hint" id="menuHint">鼠标 / 手指拖动，或按 W S · ↑ ↓ 控制左侧球拍</p>
+      <p class="hint" id="menuBest" hidden></p>
+    </section>
+
+    <!-- ===== 暂停 ===== -->
+    <section class="overlay" id="screenPause" hidden>
+      <p class="eyebrow">PAUSED</p>
+      <h2 class="title small">已暂停</h2>
+      <div class="actions">
+        <button type="button" class="primary" id="resumeBtn">继续<kbd>空格</kbd></button>
+        <button type="button" class="ghost" id="restartBtn">重新开始<kbd>R</kbd></button>
+        <button type="button" class="ghost" id="menuBtn2">返回菜单</button>
+      </div>
+    </section>
+
+    <!-- ===== 结算 ===== -->
+    <section class="overlay" id="screenOver" hidden>
+      <p class="eyebrow" id="overEyebrow">GAME OVER</p>
+      <h2 class="title" id="overTitle">你赢了！</h2>
+      <p class="final-score"><span id="overP1">11</span><i>:</i><span id="overP2">7</span></p>
+      <p class="subtitle" id="overMeta">本局最长回合 ×0</p>
+      <div class="actions">
+        <button type="button" class="primary" id="againBtn">再来一局<kbd>空格</kbd></button>
+        <button type="button" class="ghost" id="menuBtn">返回菜单</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="tips" id="tips">
+    <span><b>移动</b> 鼠标 / 触屏拖动 / W S / ↑ ↓</span>
+    <span><b>双人</b> P1 W S · P2 ↑ ↓（左半区拖左拍，右半区拖右拍）</span>
+    <span><b>暂停</b> P / Esc / 空格</span>
+    <span><b>音效</b> M</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================
+   * 常量
+   * ============================================================ */
+  const W = 1000;
+  const H = 600;
+  const PADDLE_W = 16;
+  const PADDLE_H = 104;
+  const PADDLE_X = 56;                 // 球拍中心到左右边界的距离
+  const BALL_R = 10;
+  const MAX_ANGLE = (62 * Math.PI) / 180;
+  const BASE_SPEED = 500;              // 发球速度 px/s
+  const MAX_SPEED = 1280;
+  const SPEED_GAIN = 1.042;            // 每次击球提速比例
+  const SPEED_BONUS = 14;              // 每次击球额外提速 px/s
+  const PLAYER_SPEED = 840;            // 键盘控制球拍速度 px/s
+  const WIN_SCORE = 11;                // 先到 11 分且领先 2 分获胜
+  const STEP = 1 / 120;                // 固定物理步长
+  const COLORS = { left: '#3ee6ff', right: '#ff7a59', ball: '#fff6e2' };
+  const DIFFICULTY = {
+    easy:   { label: '简单', speed: 330, err: 86, predict: 0.35, delay: 0.24 },
+    normal: { label: '普通', speed: 480, err: 46, predict: 0.70, delay: 0.14 },
+    hard:   { label: '困难', speed: 690, err: 16, predict: 1.00, delay: 0.05 },
+  };
+  const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", Arial, sans-serif';
+
+  const $ = (s) => document.querySelector(s);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const reducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ============================================================
+   * DOM
+   * ============================================================ */
+  const canvas = $('#game');
+  const ctx = canvas.getContext('2d');
+  const stage = $('#stage');
+  const screenMenu = $('#screenMenu');
+  const screenPause = $('#screenPause');
+  const screenOver = $('#screenOver');
+  const pauseBtn = $('#pauseBtn');
+  const soundBtn = $('#soundBtn');
+  const diffField = $('#diffField');
+  const menuHint = $('#menuHint');
+  const menuBest = $('#menuBest');
+
+  /* ============================================================
+   * 设置持久化（localStorage 失败时静默降级）
+   * ============================================================ */
+  const store = {
+    get() {
+      try { return JSON.parse(localStorage.getItem('ping-pong-settings') || '{}') || {}; } catch { return {}; }
+    },
+    set(patch) {
+      try { localStorage.setItem('ping-pong-settings', JSON.stringify({ ...this.get(), ...patch })); } catch {}
+    },
+  };
+  let bestEver = 0;
+  try { bestEver = Math.max(0, parseInt(localStorage.getItem('ping-pong-best') || '0', 10) || 0); } catch { bestEver = 0; }
+
+  /* ============================================================
+   * 游戏状态
+   * ============================================================ */
+  const game = {
+    state: 'menu',        // menu | serve | rally | paused | over
+    pausedFrom: 'serve',
+    mode: 'ai',           // ai | pvp
+    diff: 'normal',
+    muted: false,
+    p1: 0,
+    p2: 0,
+    serverTarget: 1,      // 本次发球飞向哪一侧（1 = 左侧，2 = 右侧）
+    serveTimer: 0,
+    rally: 0,
+    bestRally: 0,
+    shake: 0,
+    time: 0,
+  };
+
+  const paddleL = { y: H / 2, vy: 0 };
+  const paddleR = { y: H / 2, vy: 0 };
+
+  const ball = {
+    x: W / 2, y: H / 2, vx: 0, vy: 0,
+    speed: BASE_SPEED,
+    trail: [],
+    lastHitBy: 0,
+  };
+
+  const ai = { targetY: H / 2, errY: 0, react: 0, liveTarget: null };
+
+  const particles = [];
+  const keys = new Set();
+  const pointerL = { active: false, y: H / 2, id: null };
+  const pointerR = { active: false, y: H / 2, id: null };
+
+  /* ============================================================
+   * 音效（WebAudio 合成，无外部资源）
+   * ============================================================ */
+  let audioCtx = null;
+
+  function ensureAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) {
+      try { audioCtx = new AC(); } catch { return null; }
+    }
+    if (audioCtx.state === 'suspended') {
+      try { audioCtx.resume().catch(() => {}); } catch {}
+    }
+    return audioCtx;
+  }
+
+  function tone({ freq, endFreq, dur = 0.08, type = 'triangle', gain = 0.08, delay = 0 }) {
+    if (game.muted) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const t0 = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(30, freq), t0);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(ac.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.03);
+    } catch {}
+  }
+
+  const sfx = {
+    hit(side, speed) {
+      const k = clamp((speed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED), 0, 1);
+      const base = side === 1 ? 520 : 430;
+      tone({ freq: base + k * 240, endFreq: base - 90, dur: 0.075, type: 'triangle', gain: 0.11 });
+      tone({ freq: 1200 + k * 480, dur: 0.03, type: 'sine', gain: 0.04 });
+    },
+    wall() { tone({ freq: 240, endFreq: 170, dur: 0.055, type: 'sine', gain: 0.055 }); },
+    serve() { tone({ freq: 640, endFreq: 880, dur: 0.07, type: 'sine', gain: 0.06 }); },
+    score() {
+      tone({ freq: 420, endFreq: 300, dur: 0.13, type: 'triangle', gain: 0.09 });
+      tone({ freq: 300, dur: 0.22, type: 'triangle', gain: 0.07, delay: 0.12 });
+    },
+    win() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        tone({ freq: f, dur: 0.18, type: 'triangle', gain: 0.09, delay: i * 0.115 });
+      });
+    },
+  };
+
+  function toggleMute() {
+    game.muted = !game.muted;
+    updateSoundUI();
+    store.set({ muted: game.muted });
+    if (!game.muted) sfx.serve();
+  }
+  function updateSoundUI() {
+    soundBtn.textContent = game.muted ? '音效 关' : '音效 开';
+    soundBtn.classList.toggle('is-off', game.muted);
+    soundBtn.setAttribute('aria-pressed', String(!game.muted));
+  }
+
+  /* ============================================================
+   * 粒子特效
+   * ============================================================ */
+  function spawnBurst(x, y, color, n, power = 1) {
+    const count = reducedMotion ? Math.ceil(n / 4) : n;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = (70 + Math.random() * 340) * power;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        life: 0,
+        max: 0.32 + Math.random() * 0.45,
+        size: 1.5 + Math.random() * 2.8,
+        color,
+      });
+    }
+    if (particles.length > 400) particles.splice(0, particles.length - 400);
+  }
+
+  function stepParticles(h) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += h;
+      if (p.life >= p.max) { particles.splice(i, 1); continue; }
+      p.x += p.vx * h;
+      p.y += p.vy * h;
+      const drag = Math.max(0, 1 - 2.2 * h);
+      p.vx *= drag;
+      p.vy = p.vy * drag + 240 * h;
+    }
+  }
+
+  /* ============================================================
+   * 流程控制
+   * ============================================================ */
+  function resetBall() {
+    ball.x = W / 2;
+    ball.y = H / 2;
+    ball.vx = 0;
+    ball.vy = 0;
+    ball.speed = BASE_SPEED;
+    ball.trail.length = 0;
+    ball.lastHitBy = 0;
+  }
+
+  function syncScreens() {
+    const st = game.state;
+    screenMenu.hidden = st !== 'menu';
+    screenPause.hidden = st !== 'paused';
+    screenOver.hidden = st !== 'over';
+    pauseBtn.hidden = !(st === 'serve' || st === 'rally');
+  }
+
+  function prepareServe(target) {
+    game.state = 'serve';
+    game.serveTimer = 1.35;
+    game.serverTarget = target;
+    game.rally = 0;
+    resetBall();
+    syncScreens();
+  }
+
+  function startMatch() {
+    ensureAudio();
+    game.p1 = 0;
+    game.p2 = 0;
+    game.rally = 0;
+    game.bestRally = 0;
+    game.shake = 0;
+    particles.length = 0;
+    paddleL.y = H / 2; paddleL.vy = 0;
+    paddleR.y = H / 2; paddleR.vy = 0;
+    pointerL.active = false; pointerL.id = null;
+    pointerR.active = false; pointerR.id = null;
+    ai.react = 0; ai.errY = 0; ai.liveTarget = null;
+    prepareServe(Math.random() < 0.5 ? 1 : 2);
+  }
+
+  function toMenu() {
+    game.state = 'menu';
+    resetBall();
+    paddleL.y = H / 2; paddleR.y = H / 2;
+    paddleL.vy = 0; paddleR.vy = 0;
+    particles.length = 0;
+    game.shake = 0;
+    syncScreens();
+    refreshMenuBest();
+  }
+
+  function togglePause() {
+    if (game.state === 'serve' || game.state === 'rally') {
+      game.pausedFrom = game.state;
+      game.state = 'paused';
+      syncScreens();
+    } else if (game.state === 'paused') {
+      game.state = game.pausedFrom || 'serve';
+      syncScreens();
+    }
+  }
+
+  function refreshMenuBest() {
+    if (bestEver > 0) {
+      menuBest.hidden = false;
+      menuBest.textContent = `历史最佳回合 ×${bestEver}`;
+    } else {
+      menuBest.hidden = true;
+    }
+  }
+
+  function onApproach() {
+    if (game.mode !== 'ai') return;
+    const d = DIFFICULTY[game.diff];
+    ai.react = d.delay;
+    ai.errY = (Math.random() * 2 - 1) * d.err;
+    ai.liveTarget = null;
+  }
+
+  function serveLaunch() {
+    const dir = game.serverTarget === 1 ? -1 : 1;
+    const ang = (Math.random() * 2 - 1) * 0.30;
+    ball.speed = BASE_SPEED;
+    ball.vx = dir * ball.speed * Math.cos(ang);
+    ball.vy = ball.speed * Math.sin(ang);
+    game.state = 'rally';
+    game.rally = 0;
+    sfx.serve();
+    syncScreens();
+    if (dir > 0) onApproach();
+  }
+
+  function scorePoint(scorer) {
+    if (scorer === 1) game.p1 += 1; else game.p2 += 1;
+    // 球从失分一侧飞出，粒子用该侧球拍的颜色
+    const exitX = clamp(ball.x, 24, W - 24);
+    spawnBurst(exitX, clamp(ball.y, 24, H - 24), scorer === 1 ? COLORS.right : COLORS.left, 34, 1.6);
+    game.shake = 9;
+    sfx.score();
+    const hi = Math.max(game.p1, game.p2);
+    const lo = Math.min(game.p1, game.p2);
+    if (hi >= WIN_SCORE && hi - lo >= 2) {
+      endMatch(scorer);
+      return;
+    }
+    prepareServe(3 - scorer); // 下一球飞向刚失分的一方
+  }
+
+  function endMatch(winner) {
+    game.state = 'over';
+    ball.trail.length = 0;
+    sfx.win();
+
+    if (game.bestRally > bestEver) {
+      bestEver = game.bestRally;
+      try { localStorage.setItem('ping-pong-best', String(bestEver)); } catch {}
+    }
+
+    let title, eyebrow;
+    if (game.mode === 'ai') {
+      title = winner === 1 ? '你赢了！' : '电脑获胜';
+      eyebrow = winner === 1 ? 'YOU WIN' : 'CPU WINS';
+    } else {
+      title = winner === 1 ? '玩家 1 获胜' : '玩家 2 获胜';
+      eyebrow = winner === 1 ? 'PLAYER 1 WINS' : 'PLAYER 2 WINS';
+    }
+    $('#overEyebrow').textContent = eyebrow;
+    $('#overTitle').textContent = title;
+    $('#overP1').textContent = String(game.p1);
+    $('#overP2').textContent = String(game.p2);
+    $('#overMeta').textContent = `本局最长回合 ×${game.bestRally} · 历史最佳 ×${bestEver}`;
+
+    spawnBurst(winner === 1 ? W * 0.27 : W * 0.73, 160, winner === 1 ? COLORS.left : COLORS.right, 44, 1.9);
+    syncScreens();
+  }
+
+  /* ============================================================
+   * 物理与 AI
+   * ============================================================ */
+  function moveByInput(p, dir, pointer, h, speed) {
+    if (dir !== 0) {
+      p.y += dir * speed * h;
+    } else if (pointer.active) {
+      const maxStep = speed * 1.9 * h;
+      const dy = pointer.y - p.y;
+      p.y += clamp(dy, -maxStep, maxStep);
+    }
+    const half = PADDLE_H / 2;
+    p.y = clamp(p.y, half, H - half);
+  }
+
+  function predictIntercept(targetX, b) {
+    if (!b.vx) return b.y;
+    let t = (targetX - b.x) / b.vx;
+    if (t < 0) t = 0;
+    let y = b.y + b.vy * t;
+    const lo = BALL_R;
+    const span = H - 2 * BALL_R;
+    const period = 2 * span;
+    const m = ((y - lo) % period + period) % period;
+    y = lo + (m <= span ? m : period - m);
+    return y;
+  }
+
+  function updateAI(h) {
+    const d = DIFFICULTY[game.diff];
+    const p = paddleR;
+    if (ai.react > 0) ai.react -= h;
+
+    let target;
+    if (game.state === 'rally' && ball.vx > 0) {
+      // 来球飞向电脑：按难度做“预测 + 误差”
+      if (ai.react <= 0 || ai.liveTarget === null) {
+        ai.liveTarget = predictIntercept(W - PADDLE_X, ball);
+      }
+      target = ai.liveTarget * d.predict + ball.y * (1 - d.predict) + ai.errY;
+    } else {
+      // 球不在这边时缓慢回中
+      target = H / 2 + Math.sin(game.time * 1.3) * 26;
+    }
+
+    const prevY = p.y;
+    const dy = target - p.y;
+    if (Math.abs(dy) > 5) {
+      p.y += clamp(dy, -d.speed * h, d.speed * h);
+    }
+    const half = PADDLE_H / 2;
+    p.y = clamp(p.y, half, H - half);
+    p.vy = h > 0 ? (p.y - prevY) / h : 0;
+  }
+
+  function updatePaddles(h) {
+    if (game.mode === 'pvp') {
+      // 双人：W/S 控左拍，方向键控右拍
+      const dirL = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
+      const dirR = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0);
+      moveByInput(paddleL, dirL, pointerL, h, PLAYER_SPEED);
+      moveByInput(paddleR, dirR, pointerR, h, PLAYER_SPEED);
+    } else {
+      // 人机：W/S 与 ↑/↓ 都控左拍
+      const dirL = ((keys.has('KeyS') || keys.has('ArrowDown')) ? 1 : 0)
+                 - ((keys.has('KeyW') || keys.has('ArrowUp')) ? 1 : 0);
+      moveByInput(paddleL, dirL, pointerL, h, PLAYER_SPEED);
+      updateAI(h);
+    }
+  }
+
+  function hitPaddle(side, p) {
+    const b = ball;
+    const cx = side === 1 ? PADDLE_X : W - PADDLE_X;
+    const half = PADDLE_H / 2;
+    if (b.y + BALL_R < p.y - half || b.y - BALL_R > p.y + half) return;
+
+    const front = side === 1 ? cx + PADDLE_W / 2 : cx - PADDLE_W / 2;
+    const back = side === 1 ? cx - PADDLE_W / 2 : cx + PADDLE_W / 2;
+    if (side === 1) {
+      if (b.x - BALL_R > front) return; // 还没到拍面
+      if (b.x < back) return;           // 已经从身后漏过去了
+    } else {
+      if (b.x + BALL_R < front) return;
+      if (b.x > back) return;
+    }
+
+    // 命中！落点越靠边，反弹角越大
+    const offset = clamp((b.y - p.y) / half, -1, 1);
+    let angle = offset * MAX_ANGLE * 0.86;
+    // 球拍挥动方向带一点“摩擦”
+    const brush = clamp(p.vy / PLAYER_SPEED, -1, 1) * 0.26;
+    angle = clamp(angle + brush, -MAX_ANGLE, MAX_ANGLE);
+
+    b.speed = Math.min(MAX_SPEED, Math.max(BASE_SPEED, b.speed * SPEED_GAIN + SPEED_BONUS));
+    b.vx = (side === 1 ? 1 : -1) * b.speed * Math.cos(angle);
+    b.vy = b.speed * Math.sin(angle);
+    b.x = side === 1 ? front + BALL_R : front - BALL_R;
+    b.lastHitBy = side;
+
+    game.rally += 1;
+    if (game.rally > game.bestRally) game.bestRally = game.rally;
+
+    spawnBurst(b.x, b.y, side === 1 ? COLORS.left : COLORS.right, 12, 0.9 + b.speed / MAX_SPEED);
+    game.shake = Math.max(game.shake, 3.2 + (b.speed / MAX_SPEED) * 4.2);
+    sfx.hit(side, b.speed);
+
+    if (side === 1) onApproach();
+  }
+
+  function stepBall(h) {
+    const b = ball;
+    b.x += b.vx * h;
+    b.y += b.vy * h;
+
+    // 上下边界反弹
+    if (b.y <= BALL_R) {
+      b.y = BALL_R;
+      b.vy = Math.abs(b.vy);
+      sfx.wall();
+      game.shake = Math.max(game.shake, 2.2);
+      spawnBurst(b.x, BALL_R, 'rgba(170,215,255,1)', 5, 0.5);
+    } else if (b.y >= H - BALL_R) {
+      b.y = H - BALL_R;
+      b.vy = -Math.abs(b.vy);
+      sfx.wall();
+      game.shake = Math.max(game.shake, 2.2);
+      spawnBurst(b.x, H - BALL_R, 'rgba(170,215,255,1)', 5, 0.5);
+    }
+
+    if (b.vx < 0) hitPaddle(1, paddleL);
+    else if (b.vx > 0) hitPaddle(2, paddleR);
+
+    if (b.x < -50) { scorePoint(2); return; }
+    if (b.x > W + 50) { scorePoint(1); return; }
+  }
+
+  function step(h) {
+    game.time += h;
+    if (game.shake > 0) game.shake = Math.max(0, game.shake - h * 30);
+    stepParticles(h);
+
+    if (game.state === 'menu' || game.state === 'paused' || game.state === 'over') return;
+
+    updatePaddles(h);
+
+    if (game.state === 'serve') {
+      game.serveTimer -= h;
+      ball.x = W / 2;
+      ball.y = H / 2;
+      ball.vx = 0;
+      ball.vy = 0;
+      if (game.serveTimer <= 0) serveLaunch();
+      return;
+    }
+
+    // rally
+    ball.trail.push({ x: ball.x, y: ball.y });
+    if (ball.trail.length > 18) ball.trail.shift();
+    stepBall(h);
+  }
+
+  /* ============================================================
+   * 渲染
+   * ============================================================ */
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  function rr(c, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rad, y);
+    c.arcTo(x + w, y, x + w, y + h, rad);
+    c.arcTo(x + w, y + h, x, y + h, rad);
+    c.arcTo(x, y + h, x, y, rad);
+    c.arcTo(x, y, x + w, y, rad);
+    c.closePath();
+  }
+
+  function drawTable() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#08162c');
+    g.addColorStop(0.5, '#0b2142');
+    g.addColorStop(1, '#071428');
+    ctx.fillStyle = g;
+    ctx.fillRect(-24, -24, W + 48, H + 48);
+
+    const rg = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 560);
+    rg.addColorStop(0, 'rgba(70,160,255,.14)');
+    rg.addColorStop(0.6, 'rgba(40,100,220,.05)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(-24, -24, W + 48, H + 48);
+
+    // 台面内框
+    ctx.strokeStyle = 'rgba(255,255,255,.07)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(22, 22, W - 44, H - 44, 14) : rr(ctx, 22, 22, W - 44, H - 44, 14);
+    ctx.stroke();
+
+    // 沿球台长度方向的中线
+    ctx.strokeStyle = 'rgba(255,255,255,.05)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(24, H / 2);
+    ctx.lineTo(W - 24, H / 2);
+    ctx.stroke();
+
+    // 球网
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.22)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([14, 12]);
+    ctx.shadowColor = 'rgba(120,200,255,.55)';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 30);
+    ctx.lineTo(W / 2, H - 30);
+    ctx.stroke();
+    ctx.restore();
+
+    // 上下边缘高光
+    ctx.fillStyle = 'rgba(120,190,255,.07)';
+    ctx.fillRect(0, 0, W, 3);
+    ctx.fillRect(0, H - 3, W, 3);
+  }
+
+  function drawScore() {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = `900 150px ${FONT}`;
+    ctx.fillStyle = 'rgba(255,255,255,.075)';
+    ctx.fillText(String(game.p1), W * 0.27, 152);
+    ctx.fillText(String(game.p2), W * 0.73, 152);
+
+    ctx.font = `700 15px ${FONT}`;
+    ctx.fillStyle = 'rgba(160,220,255,.55)';
+    ctx.fillText(game.mode === 'ai' ? '玩家' : '玩家 1', W * 0.27, 44);
+    ctx.fillStyle = 'rgba(255,170,140,.62)';
+    ctx.fillText(game.mode === 'ai' ? `电脑 · ${DIFFICULTY[game.diff].label}` : '玩家 2', W * 0.73, 44);
+    ctx.restore();
+  }
+
+  function drawHud() {
+    if (game.state === 'rally' || game.state === 'paused') {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 14px ${FONT}`;
+      ctx.fillStyle = 'rgba(210,230,255,.5)';
+      ctx.fillText(`回合 ×${game.rally}`, W / 2, 44);
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      const a = Math.max(0, 1 - p.life / p.max);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTrail() {
+    const t = ball.trail;
+    const n = t.length;
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) / n;
+      ctx.fillStyle = `rgba(255,206,140,${0.05 + k * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(t[i].x, t[i].y, BALL_R * (0.35 + 0.6 * k), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawBall() {
+    const st = game.state;
+    if (st === 'over') return;
+    const b = ball;
+
+    if (st === 'serve' || st === 'menu') {
+      const pulse = 1 + 0.1 * Math.sin(game.time * 9);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,226,170,.26)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, 30 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (st === 'serve') {
+      // 发球方向箭头
+      const dir = game.serverTarget === 1 ? -1 : 1;
+      ctx.save();
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) {
+        const alpha = 0.56 - i * 0.15 + Math.sin(game.time * 8 - i * 0.9) * 0.1;
+        const x = W / 2 + dir * (82 + i * 26);
+        ctx.strokeStyle = `rgba(255,226,170,${Math.max(0.08, alpha)})`;
+        ctx.beginPath();
+        ctx.moveTo(x - dir * 9, H / 2 - 12);
+        ctx.lineTo(x + dir * 4, H / 2);
+        ctx.lineTo(x - dir * 9, H / 2 + 12);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,214,150,.95)';
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = COLORS.ball;
+    const r = BALL_R * ((st === 'serve' || st === 'menu') ? 1 + 0.08 * Math.sin(game.time * 9) : 1);
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPaddle(p, x, color) {
+    const hw = PADDLE_W / 2;
+    const hh = PADDLE_H / 2;
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = color;
+    rr(ctx, x - hw, p.y - hh, PADDLE_W, PADDLE_H, hw);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,.48)';
+    rr(ctx, x - hw + 4, p.y - hh + 7, 3, PADDLE_H - 14, 1.5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    const kx = canvas.width / W;
+    const ky = canvas.height / H;
+    ctx.setTransform(kx, 0, 0, ky, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.save();
+    if (game.shake > 0.05 && !reducedMotion) {
+      ctx.translate((Math.random() * 2 - 1) * game.shake, (Math.random() * 2 - 1) * game.shake);
+    }
+    drawTable();
+    drawScore();
+    drawHud();
+    drawParticles();
+    drawTrail();
+    drawBall();
+    drawPaddle(paddleL, PADDLE_X, COLORS.left);
+    drawPaddle(paddleR, W - PADDLE_X, COLORS.right);
+    ctx.restore();
+  }
+
+  /* ============================================================
+   * 主循环
+   * ============================================================ */
+  let last = performance.now();
+  let acc = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    acc += dt;
+    let guard = 0;
+    while (acc >= STEP && guard < 14) {
+      step(STEP);
+      acc -= STEP;
+      guard++;
+    }
+    if (guard >= 14) acc = 0;
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  /* ============================================================
+   * 输入：键盘
+   * ============================================================ */
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    const isGameKey = code === 'KeyW' || code === 'KeyS' || code === 'ArrowUp' || code === 'ArrowDown'
+      || code === 'Space' || code === 'ArrowLeft' || code === 'ArrowRight';
+    if (isGameKey && !(e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) {
+      e.preventDefault();
+    }
+
+    if (e.repeat) {
+      if (code === 'KeyW' || code === 'KeyS' || code === 'ArrowUp' || code === 'ArrowDown') keys.add(code);
+      return;
+    }
+    keys.add(code);
+
+    if (code === 'Space') {
+      ensureAudio();
+      if (game.state === 'menu' || game.state === 'over') startMatch();
+      else togglePause();
+    } else if (code === 'KeyP' || code === 'Escape') {
+      if (game.state !== 'menu' && game.state !== 'over') togglePause();
+    } else if (code === 'KeyR') {
+      if (game.state === 'paused' || game.state === 'over') startMatch();
+    } else if (code === 'KeyM') {
+      toggleMute();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+  });
+
+  window.addEventListener('blur', () => {
+    keys.clear();
+    pointerL.active = false;
+    pointerR.active = false;
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (game.state === 'rally' || game.state === 'serve')) togglePause();
+  });
+
+  /* ============================================================
+   * 输入：鼠标 / 触屏
+   * ============================================================ */
+  function eventY(e) {
+    const rect = canvas.getBoundingClientRect();
+    return ((e.clientY - rect.top) / rect.height) * H;
+  }
+  function inLeftHalf(e) {
+    const rect = canvas.getBoundingClientRect();
+    return (e.clientX - rect.left) / rect.width < 0.5;
+  }
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.overlay, .float-btn')) return;
+    if (game.state === 'menu' || game.state === 'over') return;
+    ensureAudio();
+    const y = eventY(e);
+    if (game.mode === 'pvp' && !inLeftHalf(e)) {
+      pointerR.active = true;
+      pointerR.id = e.pointerId;
+      pointerR.y = y;
+    } else {
+      pointerL.active = true;
+      pointerL.id = e.pointerId;
+      pointerL.y = y;
+    }
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (game.state === 'menu' || game.state === 'over') return;
+    const y = eventY(e);
+    if (e.pointerType === 'mouse') {
+      pointerL.active = true;
+      pointerL.y = y;
+      return;
+    }
+    if (pointerL.active && pointerL.id === e.pointerId) pointerL.y = y;
+    if (pointerR.active && pointerR.id === e.pointerId) pointerR.y = y;
+  });
+
+  function releasePointer(e) {
+    if (pointerL.id === e.pointerId) { pointerL.active = false; pointerL.id = null; }
+    if (pointerR.id === e.pointerId) { pointerR.active = false; pointerR.id = null; }
+  }
+  stage.addEventListener('pointerup', releasePointer);
+  stage.addEventListener('pointercancel', releasePointer);
+  stage.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') pointerL.active = false;
+  });
+
+  /* ============================================================
+   * 界面按钮
+   * ============================================================ */
+  function bindTap(el, fn) {
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+      ensureAudio();
+      fn(e);
+      if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
+    });
+  }
+
+  function updateMenuHint() {
+    menuHint.textContent = game.mode === 'ai'
+      ? '鼠标 / 手指拖动，或按 W S · ↑ ↓ 控制左侧球拍'
+      : '玩家 1：W / S　·　玩家 2：↑ / ↓（触屏可拖左右半区）';
+  }
+
+  document.querySelectorAll('[data-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      game.mode = btn.dataset.mode;
+      document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('is-on', b === btn));
+      diffField.classList.toggle('is-hidden', game.mode !== 'ai');
+      updateMenuHint();
+      store.set({ mode: game.mode });
+      btn.blur();
+    });
+  });
+
+  document.querySelectorAll('[data-diff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      game.diff = btn.dataset.diff;
+      document.querySelectorAll('[data-diff]').forEach((b) => b.classList.toggle('is-on', b === btn));
+      store.set({ diff: game.diff });
+      btn.blur();
+    });
+  });
+
+  bindTap($('#startBtn'), startMatch);
+  bindTap($('#resumeBtn'), togglePause);
+  bindTap($('#restartBtn'), startMatch);
+  bindTap($('#againBtn'), startMatch);
+  bindTap($('#menuBtn'), toMenu);
+  bindTap($('#menuBtn2'), toMenu);
+  bindTap(pauseBtn, togglePause);
+  bindTap(soundBtn, toggleMute);
+
+  /* ============================================================
+   * 启动
+   * ============================================================ */
+  (function init() {
+    const saved = store.get();
+    if (saved.mode === 'ai' || saved.mode === 'pvp') game.mode = saved.mode;
+    if (saved.diff && DIFFICULTY[saved.diff]) game.diff = saved.diff;
+    if (typeof saved.muted === 'boolean') game.muted = saved.muted;
+
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('is-on', b.dataset.mode === game.mode));
+    document.querySelectorAll('[data-diff]').forEach((b) => b.classList.toggle('is-on', b.dataset.diff === game.diff));
+    diffField.classList.toggle('is-hidden', game.mode !== 'ai');
+    updateMenuHint();
+    updateSoundUI();
+    refreshMenuBest();
+    syncScreens();
+
+    resize();
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(resize).observe(stage);
+    }
+    window.addEventListener('resize', resize);
+
+    requestAnimationFrame((t) => {
+      last = t;
+      requestAnimationFrame(frame);
+    });
+  })();
+})();
+</script>
+</body>
+</html>
