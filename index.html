@@ -898,7 +898,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()
 
 // Private friend rooms. No network requests are made during solo play.
 const rooms=$('rooms'), alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const roomPrefix='vc-pong-2-', inviteBase='https://vitaminwcf.github.io/vitamin-ping-pong/';
+const roomPrefix='vc-pong-2-', inviteBase=location.protocol==='https:'?new URL('./',location.href).href:'https://vitaminwcf.github.io/vitamin-pingpong/';
 const codeValid=s=>s.length===6&&[...s].every(ch=>alphabet.includes(ch));
 const randomId=count=>Array.from(crypto.getRandomValues(new Uint8Array(count)),n=>alphabet[n%32]).join('');
 let library=null;
