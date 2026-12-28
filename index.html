@@ -1298,20 +1298,37 @@ function ball(x,y,r,hero){
   c.restore();
 }
 function playerBat(home,t){
-  const swing=motion()?Math.sin(player.hit*Math.PI):0;
+  const swing=motion()?Math.sin(Math.min(1,player.hit)*Math.PI):0;
   const r=home?Math.min(unit*.144,w*.113):Math.min(unit*.122,span*.208);
-  const x=home?cx+span*(portrait?.632:w/h<1.5?.66:.587):px(player.x,0);
+  const baseX=home?cx+span*(portrait?.632:w/h<1.5?.66:.587):px(player.x,0);
   const alt=.10+(player.y*.5+.5)*.38;
-  const y=home?(portrait?.678:.757)*h+(motion()?Math.sin(t*2)*.008*unit:0):py(0,alt)-swing*.035*unit;
-  const angle=home?-.56:-.28*clamp((player.x+.18)*2.5,-1,1)-player.speed*.035+swing*.24;
+  const baseY=home?(portrait?.678:.757)*h+(motion()?Math.sin(t*2)*.008*unit:0):py(0,alt);
+  const ang0=home?-.56:-.28*clamp((player.x+.18)*2.5,-1,1)-player.speed*.035;
+  // 击球方向：向球的方向压拍，形成「遮挡」的挥拍感
+  let hitDir=0;
+  if(!home&&match.flight)hitDir=clamp(match.flight.end-player.x,-1,1);
+  const lunge=swing*.055*unit;
+  const x=baseX+hitDir*swing*.022*unit;
+  const y=baseY-lunge-swing*.035*unit;
+  const angle=ang0+swing*.55+hitDir*swing*.1;
+  const sc=r*(1+.08*swing);
   const sh=ctx;
   sh.save();sh.translate(x,y+r*.97);sh.scale(1,.29);
   dot(sh,0,0,r*1.45,glow(sh,0,0,r*1.45,'#031238c4','#030e2966','#04143600'));
   sh.restore();
   if(!home&&match.phase==='play'&&match.flight.towardPlayer&&Math.abs(player.x-match.flight.end)<=rules.reach){
-    dot(ctx,x,y,r*1.38,glow(ctx,x,y,r*1.38,'#caff6200','#caff6299','#caff6200'));
+    dot(ctx,baseX,baseY,r*1.42,glow(ctx,baseX,baseY,r*1.42,'#caff6200','#caff6299','#caff6200'));
   }
-  bat(ctx,true,x,y,angle,r*(1-.09*swing));
+  // 挥拍残影（运动模糊弧线）
+  if(!home&&swing>.05){
+    for(let i=1;i<=2;i++){
+      const g=swing*i/3;
+      ctx.globalAlpha=.16*(1-(i-1)*.42);
+      bat(ctx,true,baseX+hitDir*g*.022*unit,baseY-g*.055*unit-g*.035*unit,ang0+g*.55+hitDir*g*.1,r*(1+.08*g));
+    }
+    ctx.globalAlpha=1;
+  }
+  bat(ctx,true,x,y,angle,sc);
 }
 function draw(){
   const c=ctx,t=clock,home=match.phase==='home';
@@ -1324,7 +1341,7 @@ function draw(){
   opponent(c,ox,oy,size,t,motion()?Math.sin(cpu.hit*Math.PI):0,arm);
   layer(table);
   const f=match.flight;
-  let behind=false,fore=null;
+  let behind=false,fore=null,occluded=false;
   if(f&&!home&&(!f.drop||f.t<1.18)){
     const {x,z,up}=position(f);
     const sx=px(x,z),sy=py(z,up),r=Math.max(6,unit*.033*scaleZ(z));
@@ -1349,6 +1366,7 @@ function draw(){
       }
     }
     if(behind)ball(sx,sy,r,false);else fore=[sx,sy,r];
+    occluded=!f.towardPlayer&&(player.hit>.26||f.t<.15);
   }
   layer(mesh);
   if(home){
@@ -1359,8 +1377,9 @@ function draw(){
     ball(bx,by,r,true);
     box(c,0,h*.7,w,h*.3,grad(c,0,h*.7,0,h,'#030e2b00','#030e2b2b','#030921df'));
   }
+  if(fore&&occluded)ball(...fore,false);
   playerBat(home,t);
-  if(fore)ball(...fore,false);
+  if(fore&&!occluded)ball(...fore,false);
   if(match.phase==='ready'){
     const local=room&&room.serving,z=local?0:1;
     const x=px(local?player.x:cpu.x,z),y=py(z,.114)-Math.sin(clamp(match.wait/.72,0,1)*Math.PI)*.06*unit;
