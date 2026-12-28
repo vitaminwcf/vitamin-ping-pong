@@ -417,6 +417,22 @@ const CITIES={
   shenzhen:{label:'深圳',name:'SHENZHEN',sky:['#150a2c','#3a1b5e','#7a3486','#c9567f','#ffb36b'],
     far:'#331e55',sil:'#160c28',mid:'#2a1845',glow:'#ffb36b',accent:'#ff6b8f',lit:'#cfe8ff'}
 };
+// 高清背景图（AI 生成，缺失时回退到程序化地标剪影）
+const BG_IMGS={guangxi:'assets/bg-guangxi.jpg',qingdao:'assets/bg-qingdao.jpg',shenzhen:'assets/bg-shenzhen.jpg'};
+const bgImg={};
+function drawCover(c,img,x,y,w,h){
+  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+  if(!iw||!ih)return;
+  const s=Math.max(w/iw,h/ih),dw=iw*s,dh=ih*s;
+  c.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+}
+function loadBgImages(){
+  for(const k in BG_IMGS){
+    const im=new Image();
+    im.onload=()=>{bgImg[k]=im;if(k===prefs.bg&&w&&h)resize()};
+    im.src=BG_IMGS[k];
+  }
+}
 function peak(c,x,b,w2,h2,col){c.beginPath();c.moveTo(x-w2,b);c.quadraticCurveTo(x-w2*.3,b-h2*.75,x,b-h2);c.quadraticCurveTo(x+w2*.3,b-h2*.75,x+w2,b);c.closePath();c.fillStyle=col;c.fill()}
 function ridge(c,x,b,w2,h2,col){c.beginPath();c.moveTo(x-w2,b);c.lineTo(x-w2*.5,b-h2*.55);c.lineTo(x,b-h2);c.lineTo(x+w2*.5,b-h2*.55);c.lineTo(x+w2,b);c.closePath();c.fillStyle=col;c.fill()}
 function tower(c,x,b,w2,h2,col,curve){c.beginPath();c.moveTo(x-w2,b);c.bezierCurveTo(x-w2*.72,b-h2*.55,x-w2*.26,b-h2*.96,x-w2*.08,b-h2);c.quadraticCurveTo(x,b-h2*(1+curve*.06),x+w2*.08,b-h2);c.bezierCurveTo(x+w2*.26,b-h2*.96,x+w2*.72,b-h2*.55,x+w2,b);c.closePath();c.fillStyle=col;c.fill()}
@@ -465,18 +481,25 @@ function backdrop(c){
   const city=CITIES[prefs.bg]||CITIES.guangxi;
   const rnd=randomStream(1018);
   const base=far-.02*h, horizon=base;
-  // 天空
-  const sg=c.createLinearGradient(0,0,0,base);
-  city.sky.forEach((col,i)=>sg.addColorStop(i/(city.sky.length-1),col));
-  c.fillStyle=sg;c.fillRect(0,0,w,base+2);
-  // 地平线晚霞光晕
-  dot(c,cx,base-h*.09,w*.66,glow(c,cx,base-h*.10,h*.42,city.glow+'cc',city.glow+'30',city.glow+'00'),h*.44);
-  // 星星
-  for(let i=0;i<70;i++){const x=rnd()*w,y=rnd()*base*.55;dot(c,x,y,h*.0013,'rgba(255,255,255,'+(0.14+rnd()*0.5)+')')}
-  // 地标剪影
-  skyline(c,city,horizon);
-  // 地平线高光（水面/反光）
-  box(c,0,horizon,w,h*.012,grad(c,0,horizon,0,horizon+h*.012,city.glow+'5e',city.glow+'00'));
+  const im=bgImg[prefs.bg];
+  if(im&&im.complete&&im.naturalWidth){
+    drawCover(c,im,0,0,w,base+h*.02);
+    box(c,0,base-h*.2,w,h*.2,grad(c,0,base-h*.2,0,base,'#00000000','#0d1e33'));
+    box(c,0,0,w,base,'rgba(4,10,30,.15)');
+  }else{
+    // 天空
+    const sg=c.createLinearGradient(0,0,0,base);
+    city.sky.forEach((col,i)=>sg.addColorStop(i/(city.sky.length-1),col));
+    c.fillStyle=sg;c.fillRect(0,0,w,base+2);
+    // 地平线晚霞光晕
+    dot(c,cx,base-h*.09,w*.66,glow(c,cx,base-h*.10,h*.42,city.glow+'cc',city.glow+'30',city.glow+'00'),h*.44);
+    // 星星
+    for(let i=0;i<70;i++){const x=rnd()*w,y=rnd()*base*.55;dot(c,x,y,h*.0013,'rgba(255,255,255,'+(0.14+rnd()*0.5)+')')}
+    // 地标剪影
+    skyline(c,city,horizon);
+    // 地平线高光（水面/反光）
+    box(c,0,horizon,w,h*.012,grad(c,0,horizon,0,horizon+h*.012,city.glow+'5e',city.glow+'00'));
+  }
   // 地面
   const fg=c.createLinearGradient(0,base,0,h);
   fg.addColorStop(0,'#0d1e33');fg.addColorStop(.5,'#122c46');fg.addColorStop(1,'#07122e');
@@ -1368,7 +1391,7 @@ function animate(now){
 }
 window.addEventListener('resize',()=>{sparks.length=0;resize()});
 reduced.addEventListener('change',draw);
-soundUI();reset(false);syncBgButtons();resize();readInvite();requestAnimationFrame(animate);
+soundUI();reset(false);syncBgButtons();loadBgImages();resize();readInvite();requestAnimationFrame(animate);
 })();
 </script>
 </body>

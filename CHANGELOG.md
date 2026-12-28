@@ -9,6 +9,7 @@
 | v1 | 初版 | 第一视角单文件 Canvas 乒乓球：透视球台、发球/挥拍、三档 AI、本地双人、胜利结算 |
 | v2 | Codex 改造 | 改为「好友联机」版（PeerJS + WebRTC），青柠 vs 甜橙，房间码/邀请链接联机 |
 | v3 | 本次（Doubao 改造） | 球拍自由移动（二维）+ 三套地标背景可选 + 首页场景选择 + 背景去维生素元素 |
+| v4 | 本次（Doubao 改造） | 三套背景升级为 AI 高清插画：广西山水田园 / 青岛蓝天蓝海 / 深圳赛博科技，保留程序化剪影兜底 |
 
 > 仓库名演变：`ping-pong` → `vitamin-ping-pong` → `vitamin-pingpong`（当前）。线上地址固定为
 > `https://vitaminwcf.github.io/vitamin-pingpong/`，旧地址会自动跳转。
@@ -45,15 +46,22 @@
 ### 5. 其他
 - 底部提示改为「移动鼠标 · ← → ↑ ↓」；「接球」玩法说明、canvas aria-label、meta description 同步更新。
 
+## v4 改动详情（本次）
+
+- 新增 `assets/bg-guangxi.jpg`、`assets/bg-qingdao.jpg`、`assets/bg-shenzhen.jpg` 三张 AI 高清背景图（Seedream 生成后转 JPG，约 2346×1005，单张 400–500KB）。
+- 新增 `BG_IMGS` 映射、`bgImg` 缓存、`drawCover()`（等比例 cover 裁切）与 `loadBgImages()`（异步加载，加载完成后 `resize()` 重建背景）。
+- `backdrop()` 优先绘制当前场景图片：图片填充球台上方天空区，底部渐隐融入地面；图片未加载或加载失败时，回退到 v3 的程序化地标剪影（离线双击 `index.html` 且缺少 `assets/` 也能玩）。
+- 三套风格：**广西**=桂林山水田园（喀斯特峰林、漓江竹筏、稻田、薄雾、象鼻山与双塔）；**青岛**=蓝天蓝海海滨（栈桥、红瓦建筑、五月的风、帆船、海鸥）；**深圳**=赛博科技夜景（春笋大厦 + 春茧体育馆 + 霓虹高楼）。
+
 ## 如何继续创作（给后续协作者）
 
-- **文件结构**：单文件 `index.html`（内联 CSS/JS，无外部依赖）+ `vendor/peerjs-1.5.5.min.js`（联机依赖，**勿动**）。
+- **文件结构**：`index.html`（内联 CSS/JS）+ `assets/`（三张背景图）+ `vendor/peerjs-1.5.5.min.js`（联机依赖，**勿动**）。
 - **关键函数定位**（都在内联 `<script>` 里）：
   - 背景：`CITIES`、`skyline()`、各 `xxx()` 地标函数、`backdrop()`。
   - 球台/网：`drawTable()`、`net()`；实时层：`draw()`。
   - 球拍与击球：`playerBat()`、`arrive()`、`launch()`、`position()`、`step()`。
   - 联机：`connectRoom()`、`onPacket()`、`onlineStep()`、`roomPrefix`（`vc-pong-2-`）、`inviteBase`。
-- **加一个新城市背景**：① 在 `CITIES` 里加一项配色 → ② 在 `skyline()` 里加一个 `case` 画剪影（可复用已有地标函数）→ ③ 在 `#lobby` 加一个 `.bgbtn` 按钮（`syncBgButtons()` 会自动同步）。
+- **加一个新城市背景**：① 在 `BG_IMGS` 加图片路径并把图放进 `assets/` → ② 在 `CITIES` 加配色、在 `skyline()` 加一个 `case` 画剪影兜底 → ③ 在 `#lobby` 加一个 `.bgbtn` 按钮（`syncBgButtons()` 会自动同步）。
 - **联机注意**：不要改数据包结构、`roomPrefix`、`vendor/peerjs`；球拍 `y` 是本地手感，不传输。
 - **本地验证**：抽出内联 `<script>` 用 `node --check` 查语法；可用无头 Edge（CDP）加载页面截图冒烟；确认无控制台报错后再推 `main`。
 - **发布**：推 `main` 后 GitHub Pages 自动重建（通常 10–60 秒生效），线上地址见顶部。
