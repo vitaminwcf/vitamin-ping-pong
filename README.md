@@ -1,6 +1,6 @@
 # 维C乒乓 · Vitamin Pong
 
-[直接开打](https://vitaminwcf.github.io/vitamin-pingpong/)
+[直接开打](https://vitaminwcf.github.io/vitamin-pingpong/) · [更新日志](CHANGELOG.md)
 
 第一视角水果乒乓赛。控制近处的红拍，对战电脑或邀请好友，先拿到 **5 分** 的一方获胜。
 
