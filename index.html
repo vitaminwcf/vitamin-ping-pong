@@ -620,9 +620,9 @@ function reset(playing){
 }
 function nextTarget(first){
   if(first) return sign()*.29;
-  // Cover both wings with some short changes of direction.
-  const side=Math.abs(player.x)>.38&&Math.random()<.7?-Math.sign(player.x):sign();
-  return side*(.26+Math.random()*Math.min(.53,.28+match.rally*.042));
+  // Pressure the open wing, but sometimes play back behind the player.
+  const side=Math.abs(player.x)>.30&&Math.random()<.74?-Math.sign(player.x):sign();
+  return side*(.32+Math.random()*Math.min(.52,.31+match.rally*.042));
 }
 function launch(towardPlayer,start,end,shot={},origin){
   const smash=!towardPlayer&&match.rally%rules.smashEvery===0;
@@ -632,13 +632,13 @@ function launch(towardPlayer,start,end,shot={},origin){
   match.phase='play';status();
   if(towardPlayer){
     cpu.hit=1;effect('cpu');
-    cpu.aim=start*.45;cpu.delay=.22;
+    cpu.aim=start*.35;cpu.delay=.18;
   }else{
     player.contact=origin;
     player.direction=Math.sign(end-start)||1;
     player.hit=1;effect(smash?'smash':'bat');
-    cpu.delay=.17+Math.random()*.12;
-    const error=smash?.68:.24;
+    cpu.delay=.145+Math.random()*.10;
+    const error=smash?.62:.24;
     cpu.aim=clamp(end+(Math.random()-.5)*error,-.97,.97);
   }
 }
@@ -774,7 +774,7 @@ function advanceFlight(dt){
   if(room){waitForPeer(dt);return}
   if(Math.abs(cpu.x-f.end)>rules.opponentReach){score(true);return}
   burst(px(f.end,1),py(1,rules.height),'#a3ffff',10);
-  launch(true,f.end,nextTarget(false));
+  launch(true,f.end,nextTarget(false),{pace:1.045});
 }
 function step(dt){
   if(!active())return;
@@ -793,7 +793,7 @@ function step(dt){
   if(room){onlineStep(dt);return}
   cpu.delay-=dt;
   if(cpu.delay<=0){
-    const v=dt*1.26;
+    const v=dt*1.38;
     cpu.x+=clamp(cpu.aim-cpu.x,-v,v);
   }
   if(match.phase==='play'){
