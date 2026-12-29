@@ -624,16 +624,18 @@ function nextTarget(first){
   const side=Math.abs(player.x)>.38&&Math.random()<.7?-Math.sign(player.x):sign();
   return side*(.26+Math.random()*Math.min(.53,.28+match.rally*.042));
 }
-function launch(towardPlayer,start,end,shot={}){
+function launch(towardPlayer,start,end,shot={},origin){
   const smash=!towardPlayer&&match.rally%rules.smashEvery===0;
   const tempo=Math.max(.73,1.11-Math.min(match.rally,12)*.038);
   const duration=tempo*(towardPlayer?1:smash?.7:.9)/(shot.pace||1);
-  match.flight={towardPlayer,start,end,t:0,duration,bounce:.70,drop:false,smash,lift:shot.lift||1};
+  match.flight={towardPlayer,start,end,t:0,duration,bounce:.70,drop:false,smash,lift:shot.lift||1,origin};
   match.phase='play';status();
   if(towardPlayer){
     cpu.hit=1;effect('cpu');
     cpu.aim=start*.45;cpu.delay=.22;
   }else{
+    player.contact=origin;
+    player.direction=Math.sign(end-start)||1;
     player.hit=1;effect(smash?'smash':'bat');
     cpu.delay=.17+Math.random()*.12;
     const error=smash?.68:.24;
@@ -644,11 +646,14 @@ function launch(towardPlayer,start,end,shot={}){
 // Use normalized flight time to keep the same contact height at every tempo.
 function position(f,t=f.t){
   const b=f.bounce,L=f.lift||1;
-  const z=f.towardPlayer?1-t:t;
-  const rise=rules.height-.03;
+  // An early return starts at the actual contact and rejoins the standard
+  // trajectory at the bounce. Both players see the same point in mirror view.
+  const blend=Math.max(0,1-t/b),base=f.towardPlayer?1:0;
+  const z=(f.towardPlayer?1-t:t)+((f.origin?.z??base)-base)*blend;
+  const rise=(f.origin?.up??rules.height)-.03;
   const up=.03+(t<b
     ? rise*(1-t/b)+1.28*t*(b-t)*L
-    : rise*(t-b)/(1-b)+2.15*(t-b)*(1-t)*L);
+    : (rules.height-.03)*(t-b)/(1-b)+2.15*(t-b)*(1-t)*L);
   return {x:mix(f.start,f.end,t),z,up};
 }
 function score(mine){
@@ -673,10 +678,10 @@ function recordHit(){
   if(!room&&match.rally>prefs.best){prefs.best=match.rally;save()}
 }
 function inReach(x){return Math.abs(x-player.x)<=rules.reach}
-function shotAt(x,batX){
+function shotAt(x,offsetX){
   // Cap flick contribution so even a very fast swipe can still be aimed.
   const swipe=Math.tanh(player.speed*.32);
-  const offset=clamp((x-batX)/rules.reach,-1,1);
+  const offset=clamp(offsetX/rules.reach,-1,1);
   const tilt=player.y*.25+Math.tanh(player.vspeed*.31)*.16;
   return {
     end:clamp(offset*.82+swipe*.43+x*.24,-.94,.94),
@@ -684,34 +689,77 @@ function shotAt(x,batX){
     pace:clamp(1+Math.abs(swipe)*.12+tilt*.26,.92,1.21)
   };
 }
-// Both modes use the same local contact window. Sweep between simulation
-// samples so a fast pass through the ball isn't lost between rendered frames.
-function receive(f,dt){
-  const x=f.end,prev=player.previous;
+// Drawing and collision share CSS pixels, including the auto-alignment
+// after the bounce and the ball's changing size in perspective.
+function bladeAt(x,y,align){
+  const r=Math.min(unit*.121,span*.215);
+  const height=rules.height+y*(1-.78*align)*Math.min(.12,r/unit*1.9);
+  return {x:px(x,0),y:py(0,height),r};
+}
+function alignment(f,t){return clamp((t-f.bounce)/(1-f.bounce),0,1)}
+function ballRadius(z){return Math.max(6,unit*.033*scaleZ(z))}
+function separation(f,t,x,y){
+  const b=position(f,t),bat=bladeAt(x,y,alignment(f,t));
+  // Include the blade rim and the solid edge of the ball, excluding the glow.
+  return {x:px(b.x,b.z)-bat.x,y:py(b.z,b.up)-bat.y,
+    r:bat.r*1.06+ballRadius(b.z)*1.05};
+}
+// Sweep the ball relative to the blade. Start exactly at the bounce, even
+// when it falls between ticks. The minimum can lie between two clear ends.
+function sweep(f,prev){
+  const t0=Math.max(prev,f.bounce);
+  const u=prev<f.bounce?(t0-prev)/(f.t-prev):0;
+  const a=separation(f,t0,mix(player.previous,player.x,u),mix(player.previousY,player.y,u));
+  const b=separation(f,f.t,player.x,player.y);
+  const dx=b.x-a.x,dy=b.y-a.y,dr=b.r-a.r;
+  // Minimize squared center distance minus squared combined radius.
+  const quadratic=dx*dx+dy*dy-dr*dr;
+  const linear=2*(a.x*dx+a.y*dy-a.r*dr);
+  const s=quadratic>0 ? clamp(-linear/(2*quadratic),0,1) : Number(quadratic+linear<0);
+  const x=a.x+dx*s,y=a.y+dy*s,r=a.r+dr*s;
+  if(x*x+y*y>r*r)return null;
+  const at=mix(t0,f.t,s),p=position(f,at);
+  return {at,shot:shotAt(p.x,x/span),approaching:s===1};
+}
+function receive(f,prev,dt){
+  if(f.t<f.bounce)return;
+  const moving=Math.abs(player.x-player.previous)+Math.abs(player.y-player.previousY)>.0001;
+  // A stationary block waits for the end line so a distant ball passing
+  // behind the blade doesn't return itself.
+  const contact=(moving||f.touch||f.t===1) ? sweep(f,prev) : null;
+  // Aim at closest approach, not the leading edge of a fast swipe. Keep
+  // the last overlap if the next step has already cleared the ball.
+  if(contact||f.touch){
+    if(contact?.approaching&&f.t<1&&moving){
+      f.touch=contact;
+      return;
+    }
+    const hit=contact||f.touch;
+    return returnBall(f,hit.at,hit.shot);
+  }
+  // Preserve the original end-line assist for blocks and slightly late saves.
   if((1-f.t)*f.duration>rules.early)return;
-  const crossed=(prev-x)*(player.x-x)<=0;
-  if(crossed||inReach(x)){
-    const at=crossed?x:player.x;
-    if(!f.buffer||Math.abs(at-x)<=f.buffer.distance)
-      f.buffer={distance:Math.abs(at-x),shot:shotAt(x,at)};
+  const x=f.end;
+  const at=clamp(x,Math.min(player.previous,player.x),Math.max(player.previous,player.x));
+  const distance=Math.abs(at-x);
+  if(distance<=rules.reach&&(!f.buffer||distance<=f.buffer.distance)){
+    f.buffer={distance,shot:shotAt(x,x-at)};
   }
   if(f.t<1)return;
-  if(!f.buffer){
-    f.overdue=(f.overdue||0)+dt;
-    if(f.overdue<=rules.late)return;
-    if(!room)score(false);
-    else if(send('miss',{turn:room.turn}))netScore(false);
-    return;
-  }
-  const shot=f.buffer.shot;
-  player.contact=x;
-  player.direction=Math.sign(shot.end-x)||1;
+  if(f.buffer)return returnBall(f,1,f.buffer.shot);
+  f.overdue=(f.overdue||0)+dt;
+  if(f.overdue<=rules.late)return;
+  if(!room)score(false);
+  else if(send('miss',{turn:room.turn}))netScore(false);
+}
+function returnBall(f,at,shot){
+  const start=position(f,at);
   if(room){
-    if(send('hit',{turn:room.turn,...shot}))netFlight(false,x,shot.end,false,shot);
+    if(send('hit',{turn:room.turn,at,...shot}))netFlight(false,start.x,shot.end,false,shot,start);
   }else{
     recordHit();
-    burst(px(x,0),py(0,rules.height),'#ffcd34',match.rally%rules.smashEvery?12:30);
-    launch(false,x,shot.end,shot);
+    burst(px(start.x,start.z),py(start.z,start.up),'#ffcd34',match.rally%rules.smashEvery?12:30);
+    launch(false,start.x,shot.end,shot,start);
   }
 }
 function advanceFlight(dt){
@@ -721,7 +769,7 @@ function advanceFlight(dt){
     effect('bounce');
     const p=position(f,f.bounce);burst(px(p.x,p.z),py(p.z),'#7afaff',7);
   }
-  if(f.towardPlayer){receive(f,dt);return}
+  if(f.towardPlayer){receive(f,prev,dt);return}
   if(f.t<1)return;
   if(room){waitForPeer(dt);return}
   if(Math.abs(cpu.x-f.end)>rules.opponentReach){score(true);return}
@@ -735,12 +783,12 @@ function step(dt){
   if(move)player.aim=clamp(player.aim+move*dt*3.95,-.98,.98);
   if(lift)player.aimY=clamp(player.aimY+lift*dt*5,-1,1);
   player.previous=player.x;
-  const prevY=player.y;
+  player.previousY=player.y;
   const follow=1-Math.exp(-dt*105),filter=1-Math.exp(-dt*36);
   player.x+=clamp((player.aim-player.x)*follow,-dt*17,dt*17);
   player.y+=clamp((player.aimY-player.y)*follow,-dt*18,dt*18);
   player.speed=mix(player.speed,(player.x-player.previous)/dt,filter);
-  player.vspeed=mix(player.vspeed,(player.y-prevY)/dt,filter);
+  player.vspeed=mix(player.vspeed,(player.y-player.previousY)/dt,filter);
   for(const a of [player,cpu])a.hit=Math.max(0,a.hit-6.2*dt);
   if(room){onlineStep(dt);return}
   cpu.delay-=dt;
@@ -1122,7 +1170,14 @@ function onPacket(r,d){
   }
   if(match.phase!=='play'||match.flight.towardPlayer||d.turn!==r.turn)return;
   if(d.t==='miss'){netScore(true);return}
-  if(d.t==='hit'&&validX(d.end))netFlight(true,match.flight.end,-d.end,false,d);
+  if(d.t==='hit'&&validX(d.end)){
+    const f=match.flight;
+    // The hitter sends only the contact time, never arbitrary coordinates.
+    // Older peers send no time, which means a normal end-line hit.
+    const at=Number.isFinite(d.at)&&d.at>=f.bounce&&d.at<=1?d.at:1;
+    const origin=position(f,at);
+    netFlight(true,origin.x,-d.end,false,d,origin);
+  }
 }
 function netScore(mine){
   score(mine);
@@ -1130,18 +1185,21 @@ function netScore(mine){
 }
 // Each receiver judges the ball at their own paddle. A hit or miss is accepted
 // only once for the current serve and turn. Never simulate a remote AI return.
-function netFlight(incoming,start,end,serve,shot={}){
+function netFlight(incoming,start,end,serve,shot={},origin){
   const r=room;
   if(!serve){
     r.turn++;recordHit();
-    burst(px(start,incoming?1:0),py(incoming?1:0,rules.height),incoming?'#a3ffff':'#ffbe16',16);
+    burst(px(start,origin.z),py(origin.z,origin.up),incoming?'#a3ffff':'#ffbe16',16);
   }
   const smash=!serve&&Math.ceil(r.turn/2)%rules.smashEvery===0;
   const pace=Number.isFinite(shot.pace)?clamp(shot.pace,.92,1.21):1;
   const lift=Number.isFinite(shot.lift)?clamp(shot.lift,.75,1.45):1;
   const duration=Math.max(.79,1.24-r.turn*.037)*(smash?.8:1)/pace;
-  if(!incoming){player.contact=start;player.direction=Math.sign(end-start)||1}
-  match.flight={towardPlayer:incoming,start,end,t:0,duration,bounce:.70,drop:false,smash,lift};
+  if(!incoming){
+    player.contact=origin||{x:start,z:0,up:rules.height};
+    player.direction=Math.sign(end-start)||1;
+  }
+  match.flight={towardPlayer:incoming,start,end,t:0,duration,bounce:.70,drop:false,smash,lift,origin};
   match.phase='play';r.stall=0;flash();status();
   (incoming?cpu:player).hit=1;
   effect(smash?'smash':incoming?'cpu':'bat');
@@ -1262,7 +1320,7 @@ function lobbyArt(c,t){
 // Project a short aim guide onto the near half without covering the ball.
 function aimGuide(f){
   if(!f?.towardPlayer||f.drop||!inReach(f.end)||f.t>.9)return;
-  const shot=shotAt(f.end,player.x);
+  const shot=shotAt(f.end,f.end-player.x);
   const smash=room?Math.ceil((room.turn+1)/2)%rules.smashEvery===0
     :(match.rally+1)%rules.smashEvery===0;
   const color=smash?'#ffdc41':'#d7ff82';
@@ -1277,13 +1335,10 @@ function aimGuide(f){
 function playerBat(){
   const f=match.flight;
   const incoming=match.phase==='play'&&f?.towardPlayer;
-  const aligned=incoming&&inReach(f.end);
+  const aligned=incoming&&(inReach(f.end)||f.touch);
   const swing=motion()?player.hit:0;
-  const r=Math.min(unit*.121,span*.215);
-  // Ease toward the contact plane after the bounce. Keep the grip below the ball.
-  const align=incoming?clamp((f.t-f.bounce)/.30,0,1):player.hit;
-  const height=rules.height+player.y*(1-.78*align)*Math.min(.12,r/unit*1.9);
-  const baseX=px(player.x,0),baseY=py(0,height);
+  const align=incoming?alignment(f,f.t):player.hit;
+  const {x:baseX,y:baseY,r}=bladeAt(player.x,player.y,align);
   const dir=player.direction||1;
   const x=baseX+dir*swing*r*.22,y=baseY-swing*r*.30;
   const angle=-.28*clamp((player.x+.18)*2.5,-1,1)-clamp(player.speed*.045,-.32,.32);
@@ -1301,7 +1356,8 @@ function playerBat(){
   }
   bat(ctx,true,x,y,angle+stroke,r*(1+.08*swing));
   if(swing>0){
-    ctx.save();ctx.translate(px(player.contact,0),py(0,rules.height));
+    const p=player.contact;
+    ctx.save();ctx.translate(px(p.x,p.z),py(p.z,p.up));
     ctx.globalAlpha=swing;
     ctx.beginPath();ctx.arc(0,0,r*(1.53-1.23*swing),0,TAU);
     ctx.lineWidth=unit*.006*swing;ctx.strokeStyle=f?.smash?'#ffdf52':'#ffffe8';ctx.stroke();
@@ -1322,14 +1378,14 @@ function draw(){
   let fore=null;
   if(f&&(!f.drop||f.t<1.18)){
     const {x,z,up}=position(f);
-    const sx=px(x,z),sy=py(z,up),r=Math.max(6,unit*.033*scaleZ(z));
+    const sx=px(x,z),sy=py(z,up),r=ballRadius(z);
     const behind=z>.5;
     if(!f.drop){
       const floor=py(z);
       dot(c,sx,floor,r*(1.2+up*2),'#00173850',r*.35);
       if(f.towardPlayer){
         const dest=px(f.end,0);
-        const caught=inReach(f.end)||!!f.buffer;
+        const caught=inReach(f.end)||!!f.buffer||!!f.touch;
         const col=caught?'#c9ff52':'#ffe194';
         const line=Math.max(2.5,.0055*unit);
         const half=span*rules.reach;
