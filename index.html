@@ -372,26 +372,59 @@ function bat(c,red,x,y,angle,r){
   c.drawImage(bats[+red],-116,-118,240,350);c.restore();
 }
 function opponent(c,x,y,size,t,hit,armX,vitamin=!!room&&!room.host){
-  c.save();c.translate(x,y);c.scale(size/100,size/100);
+  c.save();c.translate(x,y);c.scale(size/100,size/100);c.lineCap=c.lineJoin='round';
   const bob=motion()?Math.sin(t*2.9)*2.8:0;
-  c.rotate(.03+hit*.1);
-  dot(c,0,107,78,'#141938',52);
-  dot(c,0,105,72,vitamin?'#27c89b':'#f9598a',47);
-  path(c,[-51,75,-7,105,51,75],null,'#fff9e8',11);
-  dot(c,73,83,22,vitamin?'#ff9823':'#ffdbbb',30,-.7);
   const ax=armX||-131,side=ax>0?1:-1;
-  const handX=ax-side*28;
-  path(c,[side*64,73,handX,64+hit*10],null,'#122149',32);
-  path(c,[side*64,71,handX,62+hit*10],null,vitamin?'#ff9623':'#ffc6aa',25);
+  const travel=match.phase==='home'?(motion()?Math.sin(t*1.7)*.3:0):clamp(cpu.aim-cpu.x,-1,1);
+  const stride=motion()?Math.sin(t*8)*Math.min(1,Math.abs(travel)*1.8):0;
+  const skin=vitamin?'#ff9623':'#ffc6aa',skinLight=vitamin?'#ffbd57':'#ffe0ca';
+  const jersey=vitamin?'#20b98c':'#f9598a',jerseyLight=vitamin?'#73efd0':'#ff9cbc';
+  const navy='#14244d',ink='#111b3c';
+  // Ground contact, two articulated legs, socks and court shoes.
+  dot(c,0,190,67,'#071a3b4d',13);
+  c.save();c.translate(0,bob*.28);c.rotate(.025+travel*.05+hit*.075);
+  for(const s of [-1,1]){
+    const step=stride*s,hx=s*24,kx=s*28+step*8,ky=155-Math.abs(step)*3;
+    const fx=s*31+step*13,fy=184-Math.max(0,step)*4;
+    path(c,[hx,132,kx,ky,fx,fy-5],null,ink,25);
+    path(c,[hx,132,kx,ky,fx,fy-5],null,skin,19);
+    path(c,[kx,ky-2,fx,fy-5],null,'#fff9ef',17);
+    path(c,[kx,ky+3,fx,fy-3],null,jersey,3);
+    c.save();c.translate(fx,fy);c.rotate(-step*.09);
+    shape(c,'M-15 -8Q-4 -15 9 -8L21 -2Q24 5 15 7L-13 7Q-22 4 -15 -8Z','#fffdf5',ink,3);
+    box(c,-15,3,34,4,'#bcd7e8',2);box(c,-8,-8,17,4,jersey,2);
+    c.restore();
+  }
+  // Shorts and a shaped athletic jersey replace the old oval body.
+  shape(c,'M-47 123L47 123L43 157L12 158L0 142L-12 158L-43 157Z',navy,ink,3.5);
+  path(c,[-40,137,-13,139],null,jerseyLight,4);path(c,[40,137,13,139],null,jerseyLight,4);
+  // Non-racket arm counterbalances the torso during a stroke.
+  const ex=-side*(78+hit*9),ey=87-hit*13,fx=-side*(94+hit*13),fy=111-hit*23;
+  path(c,[-side*53,67,ex,ey,fx,fy],null,ink,28);
+  path(c,[-side*53,67,ex,ey,fx,fy],null,skin,21);
+  dot(c,-side*54,66,17,jersey,18);glove(c,fx,fy,.18*side,.88);
+  shape(c,'M-59 66Q-53 48 -31 43Q0 35 31 43Q53 48 59 66L49 127Q25 139 0 137Q-25 139 -49 127Z',
+    grad(c,-50,43,45,132,jerseyLight,jersey,vitamin?'#087a6c':'#b92c68'),ink,4);
+  shape(c,'M-49 75Q-38 67 -29 66L-35 126L-48 124Z',vitamin?'#0b8e79':'#cf3973');
+  shape(c,'M49 75Q38 67 29 66L35 126L48 124Z',vitamin?'#0b8e79':'#cf3973');
+  path(c,[-25,45,0,65,25,45],null,'#fff9ed',8);
+  path(c,[-42,116,0,124,42,116],null,'#ffffffa8',4);
+  dot(c,27,84,9,'#ffffffdf');dot(c,27,84,4,jersey);
+  // Two-segment racket arm: shoulder, elbow and hand move together.
+  const handX=ax-side*28,handY=64+hit*10;
+  const elbowX=side*(91-hit*10),elbowY=85-hit*22;
+  path(c,[side*54,66,elbowX,elbowY,handX,handY],null,ink,31);
+  path(c,[side*54,66,elbowX,elbowY,handX,handY],null,skin,24);
+  path(c,[side*59,64,elbowX,elbowY],null,skinLight,8);
+  dot(c,side*55,65,18,jersey,19);dot(c,elbowX,elbowY,11,skinLight);
   const width=vitamin?218:247;
   c.drawImage(faces[+vitamin],vitamin?-91:-width/2,bob-width/2-18,width,width);
-  glove(c,-side*88,73-bob,.22,.91);
-  const tilt=-side*(.48-hit*.7);
+  const tilt=-side*(.52-hit*.9);
   const blade=(match.phase==='home'?56:47)+hit*5;
   const by=-5+hit*15+bob;
   bat(c,vitamin&&match.phase==='home',ax,by,tilt,blade);
   glove(c,ax-Math.sin(tilt)*blade*1.52,by+Math.cos(tilt)*blade*1.52,-.4*side);
-  c.restore();
+  c.restore();c.restore();
 }
 
 // The small-screen painting keeps both cottages in frame without side cropping.
@@ -1291,7 +1324,7 @@ function lobbyArt(c,t){
   const gap=Math.min(w*.292,h*.44);
   for(const side of [-1,1]){
     c.save();
-    c.translate(cx+side*gap,far-.82*size);
+    c.translate(cx+side*gap,far-1.28*size);
     c.scale(side,1);
     c.rotate(-.055);
     opponent(c,0,0,size,t+side*.72,0,-143,side===-1);
@@ -1371,7 +1404,7 @@ function draw(){
   const size=Math.min(unit*(portrait?.083:.099),w*.102);
   const arm=-123+Math.max(0,cpu.x)*(portrait?30:8);
   const ox=px(cpu.x,1)-arm*size/100;
-  const oy=py(1,rules.height);
+  const oy=py(1,rules.height)-size*.48;
   opponent(c,ox,oy,size,t,motion()?Math.sin(cpu.hit*Math.PI):0,arm);
   paint(table);
   const f=match.flight;
