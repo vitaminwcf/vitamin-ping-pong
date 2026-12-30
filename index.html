@@ -289,8 +289,8 @@ function randomStream(seed){
 const portraits=new Image();
 const faces=[buffer(512,512,()=>{}),buffer(512,512,()=>{})];
 function renderPortraits(){
-  // The fruit's headband extends farther to one side than the girl's hair.
-  const crops=[[876,117,880,719],[60,60,780,788]];
+  // VC is now a short-haired boy; Chaodan keeps her original twin-tail design.
+  const crops=[[1431,191,1435,1174],[98,98,1273,1286]];
   faces.forEach((face,i)=>{
     const c=face.getContext('2d');
     c.clearRect(0,0,512,512);
@@ -301,11 +301,12 @@ function renderPortraits(){
       c.drawImage(portraits,x,y,width,height,0,(512-scaled)/2,512,scaled);
     }else{
       c.save();c.scale(32,32);
-      const skin=i?'#ffaf26':'#ffdbbf';
+      const skin=i?'#ffbf9b':'#ffdbbf';
       box(c,2,4,12,9,'#401c3e');box(c,4,2,8,13,'#401c3e');
       box(c,3,5,10,7,skin);box(c,5,4,6,10,skin);
       if(i){
-        box(c,7,0,4,2,'#51cd50');box(c,2,5,12,2,'#fff');box(c,2,6,12,1,'#42b788');
+        box(c,2,3,12,4,'#202039');box(c,3,1,9,3,'#202039');
+        box(c,2,6,2,4,'#202039');box(c,12,5,2,4,'#202039');
       }else{
         box(c,2,4,12,3,'#602c30');box(c,0,9,3,4,'#602c30');box(c,13,9,3,4,'#602c30');
         box(c,10,3,4,3,'#fff');box(c,11,4,2,1,'#ffc531');
@@ -377,7 +378,7 @@ function opponent(c,x,y,size,t,hit,armX,vitamin=!!room&&!room.host){
   const ax=armX||-131,side=ax>0?1:-1;
   const travel=match.phase==='home'?(motion()?Math.sin(t*1.7)*.3:0):clamp(cpu.aim-cpu.x,-1,1);
   const stride=motion()?Math.sin(t*8)*Math.min(1,Math.abs(travel)*1.8):0;
-  const skin=vitamin?'#ff9623':'#ffc6aa',skinLight=vitamin?'#ffbd57':'#ffe0ca';
+  const skin=vitamin?'#ffbf9b':'#ffc6aa',skinLight=vitamin?'#ffe0c2':'#ffe0ca';
   const jersey=vitamin?'#20b98c':'#f9598a',jerseyLight=vitamin?'#73efd0':'#ff9cbc';
   const navy='#14244d',ink='#111b3c';
   // Ground contact, two articulated legs, socks and court shoes.
